@@ -1,0 +1,26 @@
+{
+  "name": "remark-sectionize",
+  "version": "1.0.0",
+  "description": "remark plugin to sectionize headings",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "format": "prettier --write \"src/**/*.ts\"",
+    "lint": "eslint",
+    "test": "tsc --project test/tsconfig.json && node --test \"test/**/*.test.ts\""
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "mdast-util-sectionize": "^1.0.0",
+    "micromark-extension-sectionize": "^1.0.0"
+  },
+  "devDependencies": {
+    "rehype-stringify": "^10.0.1",
+    "remark-parse": "^11.0.0",
+    "remark-rehype": "^11.1.2",
+    "unified": "^11.0.5"
+  }
+}

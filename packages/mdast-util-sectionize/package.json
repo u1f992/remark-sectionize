@@ -1,0 +1,28 @@
+{
+  "name": "mdast-util-sectionize",
+  "version": "1.0.0",
+  "description": "mdast extension to parse section headings and transform into section nodes",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "format": "prettier --write \"src/**/*.ts\"",
+    "lint": "eslint",
+    "test": "tsc --project test/tsconfig.json && node --test \"test/**/*.test.ts\""
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "mdast-util-from-markdown": "^2.0.2",
+    "unist-util-visit-parents": "^6.0.2"
+  },
+  "peerDependencies": {
+    "mdast-util-to-hast": "^13.0.0"
+  },
+  "devDependencies": {
+    "mdast-util-to-hast": "^13.2.1",
+    "micromark": "^4.0.2",
+    "micromark-extension-sectionize": "^1.0.0"
+  }
+}
