@@ -1,3 +1,18 @@
+/**
+ * Section wrapping algorithm for mdast trees.
+ *
+ * Conceptual lineage:
+ * - remark-sectionize (2019 Jake Low, MIT) — original depth-first section
+ *   wrapping.  https://github.com/jake-low/remark-sectionize
+ * - VFM section.ts (2020 Yasuaki Uechi, 2021+ Akabeko, MIT) — extended with
+ *   section-end marks, non-section headings, blockquote exclusion, HTML
+ *   end-tag boundaries, levelN classes, and duplicate-section merging.
+ *   https://github.com/vivliostyle/vfm  ref commit: fdc25b5
+ * - This implementation: micromark-based tokenization + mdast tree transform.
+ *   Section-end / non-section detection is handled at the token level
+ *   (micromark-extension-sectionize), so VFile source access is not needed.
+ */
+
 import type {
   CompileContext,
   Extension as FromMarkdownExtension,
@@ -90,6 +105,10 @@ export function sectionizeFromMarkdown(): FromMarkdownExtension {
 
 // ---------------------------------------------------------------------------
 // HTML end-tag boundary detection
+//
+// Ported from VFM section.ts `isHtmlEnd` (ref commit: fdc25b5).
+// Algorithm identical; refactored from findAfter() to explicit loops.
+// Regexes unchanged: /<\/([^>\s]+)\s*>[^<]*$/ and /<${tag}\b[^>]*>/
 // ---------------------------------------------------------------------------
 
 /**
@@ -141,6 +160,14 @@ function isHtmlEndBoundary(
 
 // ---------------------------------------------------------------------------
 // Tree transform – wrap headings in <section> elements
+//
+// Algorithm derived from VFM section.ts `sectionizeIfRequired` + `mdast`
+// (ref commit: fdc25b5).
+// VFM features retained: depth 6→1 processing, blockquote exclusion,
+// duplicate-section merge, HTML end-tag boundaries, levelN classes.
+// VFM features omitted: hidden attribute handling.
+// Architecture change: section-end / non-section detection moved to
+// micromark tokenization layer (no VFile access needed).
 // ---------------------------------------------------------------------------
 
 function transformSectionize(tree: Root): void {

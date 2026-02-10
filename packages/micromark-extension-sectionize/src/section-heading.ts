@@ -1,19 +1,7 @@
-import type {
-  Construct,
-  Event,
-  State,
-  Token,
-  TokenizeContext,
-  Tokenizer,
-} from "micromark-util-types";
-import { factorySpace } from "micromark-factory-space";
-import {
-  markdownLineEnding,
-  markdownLineEndingOrSpace,
-  markdownSpace,
-} from "micromark-util-character";
+import type { Construct, Event, Token, TokenizeContext } from "micromark-util-types";
+import { headingAtx } from "micromark-core-commonmark";
 import { splice } from "micromark-util-chunked";
-import { codes, constants, types } from "micromark-util-symbol";
+import { types } from "micromark-util-symbol";
 import { tokenTypes as t } from "./token-types.ts";
 
 /**
@@ -21,11 +9,13 @@ import { tokenTypes as t } from "./token-types.ts";
  * non-section headings (closing hashes).
  *
  * Replaces the built-in `headingAtx` via `disable: { null: ["headingAtx"] }`.
+ * The tokenizer is reused from upstream `headingAtx` (micromark-core-commonmark);
+ * only the resolver is customized.
  */
 export const sectionHeading: Construct = {
   name: "sectionHeading",
   resolve: resolveSectionHeading,
-  tokenize: tokenizeSectionHeading,
+  tokenize: headingAtx.tokenize,
 };
 
 // ---------------------------------------------------------------------------
@@ -85,14 +75,13 @@ function resolveSectionHeading(
   // Case 2: Non-section heading – trailing hash count >= opening hash count
   // (e.g. `### Foo ###`).
   if (trailingLength >= openingLength) {
-    resolveStandardHeading(events, context);
+    headingAtx.resolve!(events, context);
     insertNonSectionMark(events, context);
     return events;
   }
 
   // Case 3: Regular heading – will be sectionized by the tree transform.
-  resolveStandardHeading(events, context);
-  return events;
+  return headingAtx.resolve!(events, context);
 }
 
 // ---------------------------------------------------------------------------
@@ -115,62 +104,6 @@ function resolveSectionEnd(events: Event[]): Event[] {
 }
 
 // ---------------------------------------------------------------------------
-// Standard heading resolution (ported from heading-atx.js)
-// ---------------------------------------------------------------------------
-
-function resolveStandardHeading(
-  events: Event[],
-  context: TokenizeContext,
-): void {
-  let contentEnd = events.length - 2;
-  let contentStart = 3;
-
-  // Prefix whitespace, part of the opening.
-  if (events[contentStart]![1].type === types.whitespace) {
-    contentStart += 2;
-  }
-
-  // Suffix whitespace, part of the closing.
-  if (
-    contentEnd - 2 > contentStart &&
-    events[contentEnd]![1].type === types.whitespace
-  ) {
-    contentEnd -= 2;
-  }
-
-  // Suffix hash sequence (closing hashes).
-  if (
-    events[contentEnd]![1].type === types.atxHeadingSequence &&
-    (contentStart === contentEnd - 1 ||
-      (contentEnd - 4 > contentStart &&
-        events[contentEnd - 2]![1].type === types.whitespace))
-  ) {
-    contentEnd -= contentStart + 1 === contentEnd ? 2 : 4;
-  }
-
-  if (contentEnd > contentStart) {
-    const content: Token = {
-      type: types.atxHeadingText,
-      start: events[contentStart]![1].start,
-      end: events[contentEnd]![1].end,
-    };
-    const text: Token = {
-      type: types.chunkText,
-      start: events[contentStart]![1].start,
-      end: events[contentEnd]![1].end,
-      contentType: constants.contentTypeText,
-    };
-
-    splice(events, contentStart, contentEnd - contentStart + 1, [
-      ["enter", content, context],
-      ["enter", text, context],
-      ["exit", text, context],
-      ["exit", content, context],
-    ]);
-  }
-}
-
-// ---------------------------------------------------------------------------
 // Case 2 helper – insert a zero-width nonSectionMark before exit:atxHeading
 // ---------------------------------------------------------------------------
 
@@ -189,91 +122,4 @@ function insertNonSectionMark(
     ["enter", mark, context],
     ["exit", mark, context],
   ]);
-}
-
-// ---------------------------------------------------------------------------
-// Tokenizer (ported from heading-atx.js, unchanged)
-// ---------------------------------------------------------------------------
-
-function tokenizeSectionHeading(
-  this: TokenizeContext,
-  effects: Parameters<Tokenizer>[0],
-  ok: State,
-  nok: State,
-): State {
-  let size = 0;
-
-  return start;
-
-  function start(code: Parameters<State>[0]): ReturnType<State> {
-    effects.enter(types.atxHeading);
-    return before(code);
-  }
-
-  function before(code: Parameters<State>[0]): ReturnType<State> {
-    if (code !== codes.numberSign) return nok(code);
-    effects.enter(types.atxHeadingSequence);
-    return sequenceOpen(code);
-  }
-
-  function sequenceOpen(code: Parameters<State>[0]): ReturnType<State> {
-    if (
-      code === codes.numberSign &&
-      size++ < constants.atxHeadingOpeningFenceSizeMax
-    ) {
-      effects.consume(code);
-      return sequenceOpen;
-    }
-
-    // Always at least one `#`.
-    if (code === codes.eof || markdownLineEndingOrSpace(code)) {
-      effects.exit(types.atxHeadingSequence);
-      return atBreak(code);
-    }
-
-    return nok(code);
-  }
-
-  function atBreak(code: Parameters<State>[0]): ReturnType<State> {
-    if (code === codes.numberSign) {
-      effects.enter(types.atxHeadingSequence);
-      return sequenceFurther(code);
-    }
-
-    if (code === codes.eof || markdownLineEnding(code)) {
-      effects.exit(types.atxHeading);
-      return ok(code);
-    }
-
-    if (markdownSpace(code)) {
-      return factorySpace(effects, atBreak, types.whitespace)(code);
-    }
-
-    effects.enter(types.atxHeadingText);
-    return data(code);
-  }
-
-  function sequenceFurther(code: Parameters<State>[0]): ReturnType<State> {
-    if (code === codes.numberSign) {
-      effects.consume(code);
-      return sequenceFurther;
-    }
-
-    effects.exit(types.atxHeadingSequence);
-    return atBreak(code);
-  }
-
-  function data(code: Parameters<State>[0]): ReturnType<State> {
-    if (
-      code === codes.eof ||
-      code === codes.numberSign ||
-      markdownLineEndingOrSpace(code)
-    ) {
-      effects.exit(types.atxHeadingText);
-      return atBreak(code);
-    }
-
-    effects.consume(code);
-    return data;
-  }
 }
