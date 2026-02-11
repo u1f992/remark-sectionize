@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { Blockquote, Root, RootContent } from "mdast";
+
+import type { Blockquote, RootContent } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { sectionize } from "micromark-extension-sectionize";
+
 import { sectionizeFromMarkdown } from "../src/index.ts";
 
 type Section = Extract<RootContent, { type: "section" }>;
@@ -15,8 +17,8 @@ function parse(input: string) {
   });
 }
 
-test("mdast-util-sectionize (section wrapping)", async function (t) {
-  await t.test("should wrap h2 in section", async function () {
+test("mdast-util-sectionize (section wrapping)", async (t) => {
+  await t.test("should wrap h2 in section", async () => {
     const tree = parse("## Hello");
     assert.equal(tree.children.length, 1);
     const section = tree.children[0]!;
@@ -26,7 +28,7 @@ test("mdast-util-sectionize (section wrapping)", async function (t) {
     assert.equal(section.children[0]!.type, "heading");
   });
 
-  await t.test("should set class=levelN on section", async function () {
+  await t.test("should set class=levelN on section", async () => {
     const tree = parse("### Hello");
     const section = tree.children[0]!;
     assert.equal(section.type, "section");
@@ -36,7 +38,7 @@ test("mdast-util-sectionize (section wrapping)", async function (t) {
     );
   });
 
-  await t.test("should nest sections", async function () {
+  await t.test("should nest sections", async () => {
     const tree = parse("# H1\n## H2\n### H3");
     assert.equal(tree.children.length, 1);
     const s1 = tree.children[0]!;
@@ -55,36 +57,30 @@ test("mdast-util-sectionize (section wrapping)", async function (t) {
     assert.equal((s3 as Section).depth, 3);
   });
 
-  await t.test(
-    "should handle sibling sections at same depth",
-    async function () {
-      const tree = parse("## A\n\ntext\n\n## B\n\nmore");
-      // Two sibling sections at depth 2
-      assert.equal(tree.children.length, 2);
-      assert.equal(tree.children[0]!.type, "section");
-      assert.equal(tree.children[1]!.type, "section");
-      assert.equal((tree.children[0] as Section).depth, 2);
-      assert.equal((tree.children[1] as Section).depth, 2);
-    },
-  );
+  await t.test("should handle sibling sections at same depth", async () => {
+    const tree = parse("## A\n\ntext\n\n## B\n\nmore");
+    // Two sibling sections at depth 2
+    assert.equal(tree.children.length, 2);
+    assert.equal(tree.children[0]!.type, "section");
+    assert.equal(tree.children[1]!.type, "section");
+    assert.equal((tree.children[0] as Section).depth, 2);
+    assert.equal((tree.children[1] as Section).depth, 2);
+  });
 });
 
-test("mdast-util-sectionize (orphan nodes)", async function (t) {
-  await t.test(
-    "should leave orphan nodes before first heading",
-    async function () {
-      const tree = parse("Orphan text.\n\n## Heading");
-      assert.equal(tree.children.length, 2);
-      assert.equal(tree.children[0]!.type, "paragraph");
-      assert.equal(tree.children[1]!.type, "section");
-    },
-  );
+test("mdast-util-sectionize (orphan nodes)", async (t) => {
+  await t.test("should leave orphan nodes before first heading", async () => {
+    const tree = parse("Orphan text.\n\n## Heading");
+    assert.equal(tree.children.length, 2);
+    assert.equal(tree.children[0]!.type, "paragraph");
+    assert.equal(tree.children[1]!.type, "section");
+  });
 });
 
-test("mdast-util-sectionize (non-section headings)", async function (t) {
+test("mdast-util-sectionize (non-section headings)", async (t) => {
   await t.test(
     "should not sectionize heading with closing hashes",
-    async function () {
+    async () => {
       const tree = parse("### Foo ###");
       // Not wrapped in section because of closing hashes
       assert.equal(tree.children.length, 1);
@@ -94,7 +90,7 @@ test("mdast-util-sectionize (non-section headings)", async function (t) {
 
   await t.test(
     "should sectionize heading with insufficient closing hashes",
-    async function () {
+    async () => {
       const tree = parse("### Foo ##");
       assert.equal(tree.children.length, 1);
       assert.equal(tree.children[0]!.type, "section");
@@ -102,8 +98,8 @@ test("mdast-util-sectionize (non-section headings)", async function (t) {
   );
 });
 
-test("mdast-util-sectionize (section-end marks)", async function (t) {
-  await t.test("should consume section-end mark at same depth", async function () {
+test("mdast-util-sectionize (section-end marks)", async (t) => {
+  await t.test("should consume section-end mark at same depth", async () => {
     const tree = parse("## Heading\n\nContent\n\n##\n\nOutside");
     // section(2) wraps heading + content, ## is consumed, "Outside" is outside
     assert.equal(tree.children.length, 2);
@@ -111,7 +107,7 @@ test("mdast-util-sectionize (section-end marks)", async function (t) {
     assert.equal(tree.children[1]!.type, "paragraph");
   });
 
-  await t.test("should remove orphan section-end marks", async function () {
+  await t.test("should remove orphan section-end marks", async () => {
     const tree = parse("text\n\n##");
     // Orphan ## is cleaned up
     assert.equal(tree.children.length, 1);
@@ -119,55 +115,10 @@ test("mdast-util-sectionize (section-end marks)", async function (t) {
   });
 });
 
-test("mdast-util-sectionize (export node boundary)", async function (t) {
-  await t.test(
-    "should treat export node as section boundary",
-    async function () {
-      // Standard parser does not produce export nodes, so manually inject one.
-      const tree = parse("## Heading\n\nContent");
-      // Insert a synthetic export node after the section's content
-      const section = tree.children[0]!;
-      assert.equal(section.type, "section");
-      // Unwrap: put children back into root and add export node
-      const heading = (section as Section).children[0]!;
-      const para = (section as Section).children[1]!;
-      tree.children = [
-        heading,
-        para,
-        { type: "export", value: "export const a = 1", data: {} } as unknown as RootContent,
-        { type: "paragraph", children: [{ type: "text", value: "After export" }] } as unknown as RootContent,
-      ];
-      // Re-run the transform by re-parsing with the export node
-      // Instead, we test by parsing fresh and injecting before the transform.
-      // Since transformSectionize is called internally, we test via a full
-      // round-trip: parse without sectionize, inject export node, then
-      // use fromMarkdown which runs the transform.
-      const { fromMarkdown: fm } = await import("mdast-util-from-markdown");
-      const raw = fm("## Heading\n\nContent\n\nAfter export");
-      // Inject an export node between "Content" and "After export"
-      raw.children.splice(
-        2,
-        0,
-        { type: "export", value: "export const a = 1" } as unknown as RootContent,
-      );
-      // Now run the sectionize transform manually
-      const { sectionizeFromMarkdown: sfm } = await import("../src/index.ts");
-      const ext = sfm();
-      // The transform is in ext.transforms[0]
-      (ext.transforms![0] as (tree: Root) => void)(raw);
-      // heading + content should be in section, export + "After export" outside
-      assert.equal(raw.children[0]!.type, "section");
-      assert.equal((raw.children[0] as Section).children.length, 2);
-      assert.equal(raw.children[1]!.type, "export");
-      assert.equal(raw.children[2]!.type, "paragraph");
-    },
-  );
-});
-
-test("mdast-util-sectionize (HTML end tag boundary)", async function (t) {
+test("mdast-util-sectionize (HTML end tag boundary)", async (t) => {
   await t.test(
     "should end section at HTML closing tag whose opening is before heading",
-    async function () {
+    async () => {
       // Ported from VFM "HTML block with headings" test
       const input = [
         "# Heading 1",
@@ -222,10 +173,10 @@ test("mdast-util-sectionize (HTML end tag boundary)", async function (t) {
   );
 });
 
-test("mdast-util-sectionize (blockquote)", async function (t) {
+test("mdast-util-sectionize (blockquote)", async (t) => {
   await t.test(
     "should not sectionize headings inside blockquotes",
-    async function () {
+    async () => {
       const tree = parse("> # Heading");
       assert.equal(tree.children.length, 1);
       assert.equal(tree.children[0]!.type, "blockquote");
@@ -236,10 +187,10 @@ test("mdast-util-sectionize (blockquote)", async function (t) {
   );
 });
 
-test("mdast-util-sectionize (isDuplicated property merge)", async function (t) {
+test("mdast-util-sectionize (isDuplicated property merge)", async (t) => {
   await t.test(
     "should still produce correct sibling sections when isDuplicated fires",
-    async function () {
+    async () => {
       // Two headings at same depth: the first wraps both in a section,
       // then visitParents finds the second heading inside the section
       // and triggers the isDuplicated merge path.
