@@ -1,8 +1,13 @@
-import type { Construct, Event, Token, TokenizeContext } from "micromark-util-types";
 import { headingAtx } from "micromark-core-commonmark";
 import { splice } from "micromark-util-chunked";
 import { types } from "micromark-util-symbol";
-import { tokenTypes as t } from "./token-types.ts";
+import type * as micromark from "micromark-util-types";
+
+import { tokenTypes } from "./token-types.ts";
+
+// headingAtx.resolve is always defined:
+// https://github.com/micromark/micromark/blob/micromark-core-commonmark%402.0.3/packages/micromark-core-commonmark/dev/lib/heading-atx.js#L25
+const headingAtxResolve = headingAtx.resolve!;
 
 /**
  * ATX heading construct that also recognizes section-end marks and
@@ -12,7 +17,7 @@ import { tokenTypes as t } from "./token-types.ts";
  * The tokenizer is reused from upstream `headingAtx` (micromark-core-commonmark);
  * only the resolver is customized.
  */
-export const sectionHeading: Construct = {
+export const sectionHeading: micromark.Construct = {
   name: "sectionHeading",
   resolve: resolveSectionHeading,
   tokenize: headingAtx.tokenize,
@@ -23,38 +28,68 @@ export const sectionHeading: Construct = {
 // ---------------------------------------------------------------------------
 
 function resolveSectionHeading(
-  events: Event[],
-  context: TokenizeContext,
-): Event[] {
-  // Opening sequence token (shared between enter at [1] and exit at [2]).
-  const openingToken = events[1]![1];
+  events: micromark.Event[],
+  context: micromark.TokenizeContext,
+): micromark.Event[] {
+  // headingAtx.tokenize always emits at least 4 events before calling ok():
+  //   [0] enter:atxHeading - https://github.com/micromark/micromark/blob/micromark-core-commonmark%402.0.3/packages/micromark-core-commonmark/dev/lib/heading-atx.js#L106
+  //   [1] enter:atxHeadingSequence - https://github.com/micromark/micromark/blob/micromark-core-commonmark%402.0.3/packages/micromark-core-commonmark/dev/lib/heading-atx.js#L122
+  //   [2] exit:atxHeadingSequence - https://github.com/micromark/micromark/blob/micromark-core-commonmark%402.0.3/packages/micromark-core-commonmark/dev/lib/heading-atx.js#L147
+  //   ...
+  //   [last] exit:atxHeading - https://github.com/micromark/micromark/blob/micromark-core-commonmark%402.0.3/packages/micromark-core-commonmark/dev/lib/heading-atx.js#L171
+  // The resolver is never invoked on nok(), so indexed access below is safe.
+
+  const [
+    enterAtxHeading,
+    enterAtxHeadingSequence,
+    exitAtxHeadingSequence,
+    ...tailEvents
+  ] = events as [
+    micromark.Event,
+    micromark.Event,
+    micromark.Event,
+    micromark.Event,
+    ...micromark.Event[],
+  ];
+  // tailEvents is [Event, ...Event[]] so tailEvents[0] is Event (non-undefined).
+  // .at(-1) ?? [0] extracts the last event without assertion.
+  const exitAtxHeading = tailEvents.at(-1) ?? tailEvents[0];
+
+  // Opening sequence token (shared between enter and exit).
+  const openingToken = enterAtxHeadingSequence[1];
   const openingLength = openingToken.end.offset - openingToken.start.offset;
 
   // Scan raw events for content (atxHeadingText) and additional hash sequences
   // beyond the opening one.
-  let hasContent = false;
-  let hasAdditionalSequence = false;
-  for (let i = 3; i < events.length - 1; i++) {
-    if (events[i]![1].type === types.atxHeadingText) {
-      hasContent = true;
-      break;
-    }
-    if (
-      events[i]![0] === "enter" &&
-      events[i]![1].type === types.atxHeadingSequence
-    ) {
-      hasAdditionalSequence = true;
-    }
-  }
+  const innerEvents = events.slice(3, -1);
+  const hasContent = innerEvents.some(
+    (e) => e[1].type === types.atxHeadingText,
+  );
+  const hasAdditionalSequence = innerEvents.some(
+    (e) => e[0] === "enter" && e[1].type === types.atxHeadingSequence,
+  );
 
   // Case 1: Section-end mark – only hash sequence(s) with no text content and
   // no additional hash sequences (e.g. `##`, `####`, `## `).
   // Note: `# #` has an additional sequence and falls through to case 2/3.
   if (!hasContent && !hasAdditionalSequence) {
-    return resolveSectionEnd(events);
+    // Token objects are shared between enter/exit events, so renaming the type
+    // on the object affects both.
+    enterAtxHeading[1].type = tokenTypes.sectionEnd;
+    enterAtxHeadingSequence[1].type = tokenTypes.sectionEndSequence;
+
+    // Strip any whitespace events, keep only the four structural events.
+    return [
+      enterAtxHeading, // enter sectionEnd
+      enterAtxHeadingSequence, // enter sectionEndSequence
+      exitAtxHeadingSequence, // exit  sectionEndSequence
+      exitAtxHeading, // exit  sectionEnd
+    ];
   }
 
   // Detect trailing hash sequence length (scanning from end).
+  // All indexed access below is safe: events.length >= 4, scanIdx starts at
+  // length - 2 (>= 2), and each branch guard keeps scanIdx in bounds.
   let trailingLength = 0;
   let scanIdx = events.length - 2;
   // Skip optional trailing whitespace after the hash sequence.
@@ -75,32 +110,13 @@ function resolveSectionHeading(
   // Case 2: Non-section heading – trailing hash count >= opening hash count
   // (e.g. `### Foo ###`).
   if (trailingLength >= openingLength) {
-    headingAtx.resolve!(events, context);
+    headingAtxResolve(events, context);
     insertNonSectionMark(events, context);
     return events;
   }
 
   // Case 3: Regular heading – will be sectionized by the tree transform.
-  return headingAtx.resolve!(events, context);
-}
-
-// ---------------------------------------------------------------------------
-// Case 1 helper – rewrite tokens for a section-end mark
-// ---------------------------------------------------------------------------
-
-function resolveSectionEnd(events: Event[]): Event[] {
-  // Token objects are shared between enter/exit events, so renaming the type
-  // on the object affects both.
-  events[0]![1].type = t.sectionEnd;
-  events[1]![1].type = t.sectionEndSequence;
-
-  // Strip any whitespace events, keep only the four structural events.
-  return [
-    events[0]!, // enter sectionEnd
-    events[1]!, // enter sectionEndSequence
-    events[2]!, // exit  sectionEndSequence
-    events[events.length - 1]!, // exit  sectionEnd
-  ];
+  return headingAtxResolve(events, context);
 }
 
 // ---------------------------------------------------------------------------
@@ -108,12 +124,12 @@ function resolveSectionEnd(events: Event[]): Event[] {
 // ---------------------------------------------------------------------------
 
 function insertNonSectionMark(
-  events: Event[],
-  context: TokenizeContext,
+  events: micromark.Event[],
+  context: micromark.TokenizeContext,
 ): void {
   const headingEnd = events[events.length - 1]![1].end;
-  const mark: Token = {
-    type: t.nonSectionMark,
+  const mark: micromark.Token = {
+    type: tokenTypes.nonSectionMark,
     start: Object.assign({}, headingEnd),
     end: Object.assign({}, headingEnd),
   };

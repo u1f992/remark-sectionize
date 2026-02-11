@@ -18,8 +18,8 @@ import type {
   Extension as FromMarkdownExtension,
   Token,
 } from "mdast-util-from-markdown";
+import type * as mdast from "mdast";
 import type { Heading, Parent, Root, RootContent } from "mdast";
-import type { Position } from "unist";
 import { visitParents } from "unist-util-visit-parents";
 // Load Data.hProperties augmentation from mdast-util-to-hast
 import type {} from "mdast-util-to-hast";
@@ -28,20 +28,16 @@ import type {} from "mdast-util-to-hast";
 // Custom mdast node types
 // ---------------------------------------------------------------------------
 
-interface Section {
+interface Section extends mdast.Node {
   type: "section";
   depth: number;
   children: RootContent[];
-  data?: Record<string, unknown> | undefined;
-  position?: Position | undefined;
 }
 
-interface SectionEnd {
+interface SectionEnd extends mdast.Node {
   type: "sectionEnd";
   depth: number;
   children: [];
-  data?: Record<string, unknown> | undefined;
-  position?: Position | undefined;
 }
 
 declare module "mdast" {
@@ -194,12 +190,9 @@ function transformSectionize(tree: Root): void {
         if (parent.type === "section") {
           const parentSection = parent as unknown as Section;
           if (parentSection.data?.hProperties) {
-            const hProperties: Record<string, unknown> = {
-              class: ["level" + depth],
-            };
             parentSection.data.hProperties = {
-              ...(parentSection.data.hProperties as Record<string, unknown>),
-              ...hProperties,
+              ...parentSection.data.hProperties,
+              class: ["level" + depth],
             };
           }
           return;

@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import type { Blockquote, Root, RootContent } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { sectionize } from "micromark-extension-sectionize";
 import { sectionizeFromMarkdown } from "../src/index.ts";
+
+type Section = Extract<RootContent, { type: "section" }>;
+type SectionData = { hProperties: { class: string[] } };
 
 function parse(input: string) {
   return fromMarkdown(input, {
@@ -17,7 +21,7 @@ test("mdast-util-sectionize (section wrapping)", async function (t) {
     assert.equal(tree.children.length, 1);
     const section = tree.children[0]!;
     assert.equal(section.type, "section");
-    assert.equal((section as any).depth, 2);
+    assert.equal((section as Section).depth, 2);
     assert.equal(section.children.length, 1);
     assert.equal(section.children[0]!.type, "heading");
   });
@@ -26,7 +30,10 @@ test("mdast-util-sectionize (section wrapping)", async function (t) {
     const tree = parse("### Hello");
     const section = tree.children[0]!;
     assert.equal(section.type, "section");
-    assert.deepEqual((section as any).data.hProperties.class, ["level3"]);
+    assert.deepEqual(
+      ((section as Section).data as SectionData).hProperties.class,
+      ["level3"],
+    );
   });
 
   await t.test("should nest sections", async function () {
@@ -34,18 +41,18 @@ test("mdast-util-sectionize (section wrapping)", async function (t) {
     assert.equal(tree.children.length, 1);
     const s1 = tree.children[0]!;
     assert.equal(s1.type, "section");
-    assert.equal((s1 as any).depth, 1);
+    assert.equal((s1 as Section).depth, 1);
     // s1 has: heading(1), section(2)
     assert.equal(s1.children.length, 2);
     assert.equal(s1.children[0]!.type, "heading");
     const s2 = s1.children[1]!;
     assert.equal(s2.type, "section");
-    assert.equal((s2 as any).depth, 2);
+    assert.equal((s2 as Section).depth, 2);
     // s2 has: heading(2), section(3)
     assert.equal(s2.children.length, 2);
     const s3 = s2.children[1]!;
     assert.equal(s3.type, "section");
-    assert.equal((s3 as any).depth, 3);
+    assert.equal((s3 as Section).depth, 3);
   });
 
   await t.test(
@@ -56,8 +63,8 @@ test("mdast-util-sectionize (section wrapping)", async function (t) {
       assert.equal(tree.children.length, 2);
       assert.equal(tree.children[0]!.type, "section");
       assert.equal(tree.children[1]!.type, "section");
-      assert.equal((tree.children[0] as any).depth, 2);
-      assert.equal((tree.children[1] as any).depth, 2);
+      assert.equal((tree.children[0] as Section).depth, 2);
+      assert.equal((tree.children[1] as Section).depth, 2);
     },
   );
 });
@@ -122,13 +129,13 @@ test("mdast-util-sectionize (export node boundary)", async function (t) {
       const section = tree.children[0]!;
       assert.equal(section.type, "section");
       // Unwrap: put children back into root and add export node
-      const heading = (section as any).children[0];
-      const para = (section as any).children[1];
+      const heading = (section as Section).children[0]!;
+      const para = (section as Section).children[1]!;
       tree.children = [
         heading,
         para,
-        { type: "export", value: "export const a = 1", data: {} } as any,
-        { type: "paragraph", children: [{ type: "text", value: "After export" }] } as any,
+        { type: "export", value: "export const a = 1", data: {} } as unknown as RootContent,
+        { type: "paragraph", children: [{ type: "text", value: "After export" }] } as unknown as RootContent,
       ];
       // Re-run the transform by re-parsing with the export node
       // Instead, we test by parsing fresh and injecting before the transform.
@@ -138,18 +145,19 @@ test("mdast-util-sectionize (export node boundary)", async function (t) {
       const { fromMarkdown: fm } = await import("mdast-util-from-markdown");
       const raw = fm("## Heading\n\nContent\n\nAfter export");
       // Inject an export node between "Content" and "After export"
-      raw.children.splice(2, 0, {
-        type: "export",
-        value: "export const a = 1",
-      } as any);
+      raw.children.splice(
+        2,
+        0,
+        { type: "export", value: "export const a = 1" } as unknown as RootContent,
+      );
       // Now run the sectionize transform manually
       const { sectionizeFromMarkdown: sfm } = await import("../src/index.ts");
       const ext = sfm();
       // The transform is in ext.transforms[0]
-      (ext.transforms![0] as (tree: any) => void)(raw);
+      (ext.transforms![0] as (tree: Root) => void)(raw);
       // heading + content should be in section, export + "After export" outside
       assert.equal(raw.children[0]!.type, "section");
-      assert.equal((raw.children[0] as any).children.length, 2);
+      assert.equal((raw.children[0] as Section).children.length, 2);
       assert.equal(raw.children[1]!.type, "export");
       assert.equal(raw.children[2]!.type, "paragraph");
     },
@@ -182,7 +190,7 @@ test("mdast-util-sectionize (HTML end tag boundary)", async function (t) {
       assert.equal(tree.children.length, 1);
       const s1 = tree.children[0]!;
       assert.equal(s1.type, "section");
-      assert.equal((s1 as any).depth, 1);
+      assert.equal((s1 as Section).depth, 1);
 
       // s1 children: heading(1), section(2 "Heading 2-1"), section(2 "Heading 2-2")
       assert.equal(s1.children.length, 3);
@@ -190,11 +198,11 @@ test("mdast-util-sectionize (HTML end tag boundary)", async function (t) {
 
       const s2a = s1.children[1]!;
       assert.equal(s2a.type, "section");
-      assert.equal((s2a as any).depth, 2);
+      assert.equal((s2a as Section).depth, 2);
 
       const s2b = s1.children[2]!;
       assert.equal(s2b.type, "section");
-      assert.equal((s2b as any).depth, 2);
+      assert.equal((s2b as Section).depth, 2);
 
       // s2a children: heading(2), html(<aside>), section(3 "NOTE"), html(</aside>)
       // The h3 section ends at </aside> (boundary), not at h2-2
@@ -206,7 +214,7 @@ test("mdast-util-sectionize (HTML end tag boundary)", async function (t) {
 
       // section(3) children: heading(3), paragraph
       const s3 = s2a.children[2]!;
-      assert.equal((s3 as any).depth, 3);
+      assert.equal((s3 as Section).depth, 3);
       assert.equal(s3.children.length, 2);
       assert.equal(s3.children[0]!.type, "heading");
       assert.equal(s3.children[1]!.type, "paragraph");
@@ -223,7 +231,7 @@ test("mdast-util-sectionize (blockquote)", async function (t) {
       assert.equal(tree.children[0]!.type, "blockquote");
       const bq = tree.children[0]!;
       // The heading inside the blockquote should NOT be wrapped in a section
-      assert.equal((bq as any).children[0].type, "heading");
+      assert.equal((bq as Blockquote).children[0]!.type, "heading");
     },
   );
 });
@@ -240,15 +248,15 @@ test("mdast-util-sectionize (isDuplicated property merge)", async function (t) {
       assert.equal(tree.children.length, 2);
       assert.equal(tree.children[0]!.type, "section");
       assert.equal(tree.children[1]!.type, "section");
-      assert.equal((tree.children[0] as any).depth, 2);
-      assert.equal((tree.children[1] as any).depth, 2);
+      assert.equal((tree.children[0] as Section).depth, 2);
+      assert.equal((tree.children[1] as Section).depth, 2);
       // Both sections should have proper class
       assert.deepEqual(
-        (tree.children[0] as any).data.hProperties.class,
+        ((tree.children[0] as Section).data as SectionData).hProperties.class,
         ["level2"],
       );
       assert.deepEqual(
-        (tree.children[1] as any).data.hProperties.class,
+        ((tree.children[1] as Section).data as SectionData).hProperties.class,
         ["level2"],
       );
     },
