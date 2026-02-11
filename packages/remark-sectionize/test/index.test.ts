@@ -16,21 +16,21 @@ function process(input: string): string {
     .toString();
 }
 
-test("remark-sectionize (basic)", async function (t) {
-  await t.test("should expose the public api", async function () {
+test("remark-sectionize (basic)", async (t) => {
+  await t.test("should expose the public api", async () => {
     assert.deepEqual(Object.keys(await import("../src/index.ts")).sort(), [
       "remarkSectionize",
     ]);
   });
 
-  await t.test("should sectionize a single heading", async function () {
+  await t.test("should sectionize a single heading", async () => {
     assert.equal(
       process("## Hello"),
       '<section class="level2"><h2>Hello</h2></section>',
     );
   });
 
-  await t.test("should sectionize heading with content", async function () {
+  await t.test("should sectionize heading with content", async () => {
     assert.equal(
       process("## Hello\n\nWorld"),
       '<section class="level2"><h2>Hello</h2><p>World</p></section>',
@@ -38,8 +38,8 @@ test("remark-sectionize (basic)", async function (t) {
   });
 });
 
-test("remark-sectionize (nested)", async function (t) {
-  await t.test("should nest h1 > h2", async function () {
+test("remark-sectionize (nested)", async (t) => {
+  await t.test("should nest h1 > h2", async () => {
     assert.equal(
       process("# H1\n\n## H2"),
       '<section class="level1"><h1>H1</h1>' +
@@ -48,7 +48,7 @@ test("remark-sectionize (nested)", async function (t) {
     );
   });
 
-  await t.test("should handle h1 through h6", async function () {
+  await t.test("should handle h1 through h6", async () => {
     const input = [
       "# Heading 1",
       "## Heading 2",
@@ -69,7 +69,7 @@ test("remark-sectionize (nested)", async function (t) {
 
   await t.test(
     "should handle complex nesting (ported from remark-sectionize)",
-    async function () {
+    async () => {
       const input = [
         "# Heading 1",
         "",
@@ -120,10 +120,10 @@ test("remark-sectionize (nested)", async function (t) {
   );
 });
 
-test("remark-sectionize (orphan nodes at start)", async function (t) {
+test("remark-sectionize (orphan nodes at start)", async (t) => {
   await t.test(
     "should leave orphan nodes before first heading (ported from remark-sectionize)",
-    async function () {
+    async () => {
       const input = [
         "Some orphan text.",
         "",
@@ -148,17 +148,20 @@ test("remark-sectionize (orphan nodes at start)", async function (t) {
   );
 });
 
-test("remark-sectionize (non-section headings)", async function (t) {
+test("remark-sectionize (non-section headings)", async (t) => {
   await t.test(
     "should not sectionize heading with closing hashes",
-    async function () {
-      assert.equal(process("### Not Sectionize ###"), "<h3>Not Sectionize</h3>");
+    async () => {
+      assert.equal(
+        process("### Not Sectionize ###"),
+        "<h3>Not Sectionize</h3>",
+      );
     },
   );
 
   await t.test(
     "should sectionize heading with insufficient closing hashes",
-    async function () {
+    async () => {
       const result = process("### Sectionize ##");
       assert.equal(
         result,
@@ -168,17 +171,11 @@ test("remark-sectionize (non-section headings)", async function (t) {
   );
 });
 
-test("remark-sectionize (section-end marks)", async function (t) {
-  await t.test("should end section with section-end mark", async function () {
-    const input = [
-      "## Heading",
-      "",
-      "Content",
-      "",
-      "##",
-      "",
-      "Outside",
-    ].join("\n");
+test("remark-sectionize (section-end marks)", async (t) => {
+  await t.test("should end section with section-end mark", async () => {
+    const input = ["## Heading", "", "Content", "", "##", "", "Outside"].join(
+      "\n",
+    );
     const result = process(input);
     assert.equal(
       result,
@@ -188,7 +185,7 @@ test("remark-sectionize (section-end marks)", async function (t) {
 
   await t.test(
     "should handle nested section-end marks (ported from VFM)",
-    async function () {
+    async () => {
       const input = [
         "# Heading 1",
         "",
@@ -242,10 +239,10 @@ test("remark-sectionize (section-end marks)", async function (t) {
   );
 });
 
-test("remark-sectionize (HTML end tag boundary)", async function (t) {
+test("remark-sectionize (HTML end tag boundary)", async (t) => {
   await t.test(
     "should end section at HTML closing tag (ported from VFM)",
-    async function () {
+    async () => {
       const input = [
         "# Heading 1",
         "",
@@ -288,10 +285,10 @@ test("remark-sectionize (HTML end tag boundary)", async function (t) {
   );
 });
 
-test("remark-sectionize (blockquote)", async function (t) {
+test("remark-sectionize (blockquote)", async (t) => {
   await t.test(
     "should not sectionize headings inside blockquotes",
-    async function () {
+    async () => {
       assert.equal(
         process("> # Not Sectionize"),
         "<blockquote>\n<h1>Not Sectionize</h1>\n</blockquote>",
@@ -300,20 +297,17 @@ test("remark-sectionize (blockquote)", async function (t) {
   );
 });
 
-test("remark-sectionize (edge cases)", async function (t) {
-  await t.test("should treat 7+ hashes as paragraph", async function () {
+test("remark-sectionize (edge cases)", async (t) => {
+  await t.test("should treat 7+ hashes as paragraph", async () => {
     assert.equal(process("####### text"), "<p>####### text</p>");
   });
 
-  await t.test(
-    "should handle sibling sections with content",
-    async function () {
-      const input = "# H1\n\n## H2a\n\n# H1b";
-      const result = process(input);
-      // Two h1 sections
-      const sectionCount = (result.match(/<section class="level1">/g) || [])
-        .length;
-      assert.equal(sectionCount, 2);
-    },
-  );
+  await t.test("should handle sibling sections with content", async () => {
+    const input = "# H1\n\n## H2a\n\n# H1b";
+    const result = process(input);
+    // Two h1 sections
+    const sectionCount = (result.match(/<section class="level1">/g) || [])
+      .length;
+    assert.equal(sectionCount, 2);
+  });
 });
