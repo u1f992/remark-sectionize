@@ -111,7 +111,7 @@ function resolveSectionHeading(
   // (e.g. `### Foo ###`).
   if (trailingLength >= openingLength) {
     headingAtxResolve(events, context);
-    insertNonSectionMark(events, context);
+    insertNonSectionMark(events, context, exitAtxHeading[1].end);
     return events;
   }
 
@@ -126,12 +126,12 @@ function resolveSectionHeading(
 function insertNonSectionMark(
   events: micromark.Event[],
   context: micromark.TokenizeContext,
+  headingEnd: micromark.Point,
 ): void {
-  const headingEnd = events[events.length - 1]![1].end;
   const mark: micromark.Token = {
     type: tokenTypes.nonSectionMark,
-    start: Object.assign({}, headingEnd),
-    end: Object.assign({}, headingEnd),
+    start: { ...headingEnd },
+    end: { ...headingEnd },
   };
 
   splice(events, events.length - 1, 0, [
