@@ -4,19 +4,19 @@ import type {} from "mdast-util-to-hast"; // Load Data.hProperties augmentation
 import type * as unist from "unist";
 import { visitParents } from "unist-util-visit-parents";
 
-interface Section extends mdast.Node {
-  type: "section";
-  depth: number;
-  children: mdast.RootContent[];
-}
-
-interface SectionEnd extends mdast.Node {
-  type: "sectionEnd";
-  depth: number;
-  children: [];
-}
-
 declare module "mdast" {
+  interface Section extends Node {
+    type: "section";
+    depth: number;
+    children: RootContent[];
+  }
+
+  interface SectionEnd extends Node {
+    type: "sectionEnd";
+    depth: number;
+    children: [];
+  }
+
   interface RootContentMap {
     section: Section;
     sectionEnd: SectionEnd;
@@ -188,7 +188,7 @@ function transformSectionize(tree: mdast.Root): void {
   // Clean up orphan sectionEnd nodes that were not consumed.
   visitParents(
     tree,
-    (node): node is SectionEnd => node.type === "sectionEnd",
+    (node): node is mdast.SectionEnd => node.type === "sectionEnd",
     (sectionEnd, ancestors) => {
       const parent = ancestors.at(-1);
       if (parent?.type !== "root") {
